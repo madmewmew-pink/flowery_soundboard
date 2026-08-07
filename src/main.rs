@@ -12,18 +12,49 @@ macro_rules! name_to_file {
     };
 }
 
+const fn assert_no_duplicates(strings: &[&str]) {
+    let length = strings.len();
+    let mut i = 0;
+    while i < length {
+        let mut j = i + 1;
+        while j < length {
+            let lhs = strings[i].as_bytes();
+            let rhs = strings[j].as_bytes();
+
+            let lhs_len = lhs.len();
+            let rhs_len = rhs.len();
+
+            if lhs_len == rhs_len {
+                let mut k = 0;
+                while k < lhs_len {
+                    if lhs[k] != rhs[k] {
+                        break;
+                    }
+                    k += 1;
+                }
+                assert!(k != lhs_len, "Duplicate detected");
+            }
+            j += 1;
+        }
+        i += 1;
+    }
+}
+
 macro_rules! sound_map {
     ($($name:literal -> [$first_name:literal $(, $next_name:literal)* $(,)?],)*) => {
-        (
-            &[$(($name, &[name_to_file!($first_name), $(name_to_file!($next_name),)*]),)*],
-            concat!($($name, " -> ", $first_name, $(", ", $next_name,)* "\n",)*)
-        )
+        {
+            const _: () = assert_no_duplicates(&[$($name,)*]);
+            (
+                &[$(($name, &[name_to_file!($first_name), $(name_to_file!($next_name),)*]),)*],
+                concat!($($name, " -> ", $first_name, $(", ", $next_name,)* "\n",)*)
+            )
+        }
     };
 }
 
 type TupleMap<'a, K, V> = &'a [(K, V)];
 
-static CMD_MAPS: (TupleMap<&str, &[&[u8]]>, &str) = sound_map!(
+const CMD_MAPS: (TupleMap<&str, &[&[u8]]>, &str) = sound_map!(
     "f" -> ["Flowery_2",],
     "if" -> ["I'm_falling",],
     "th" -> ["I'm_only_trying_to_help_you",],
@@ -69,7 +100,7 @@ static CMD_MAPS: (TupleMap<&str, &[&[u8]]>, &str) = sound_map!(
     "mw" -> ["mysterious_wind",],
     "n" -> ["no,_no,_no",],
     "nc" -> ["no_way,_it's_your_children",],
-    "of" -> ["one_more_for_the_fans",],
+    "omf" -> ["one_more_for_the_fans",],
     "pb" -> ["prism_blow",],
     "sta" -> ["say_that_again",],
     "sa" -> ["smile_again",],
@@ -98,8 +129,8 @@ static CMD_MAPS: (TupleMap<&str, &[&[u8]]>, &str) = sound_map!(
     "yd" -> ["your_dad",],
 );
 
-static SOUND_MAP: TupleMap<&str, &[&[u8]]> = CMD_MAPS.0;
-static NAME_MAP: &str = CMD_MAPS.1;
+const SOUND_MAP: TupleMap<&str, &[&[u8]]> = CMD_MAPS.0;
+const NAME_MAP: &str = CMD_MAPS.1;
 
 fn play_command(cmd: &str, rng: &mut impl Source, mixer: &Mixer) -> Result<(), PlayError> {
     if let Some(sounds) = SOUND_MAP
