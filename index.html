@@ -80,7 +80,6 @@
     .folder-btn {
       background-color: var(--pink-primary);
       box-shadow: 0 4px 10px rgba(255, 107, 157, 0.3);
-      display: none; /* Shown automatically if opened via file:// */
     }
 
     .folder-btn:hover {
@@ -159,22 +158,27 @@
   <div class="controls">
     <button class="action-btn" onclick="stopAllSounds()">🛑 Stop All Sounds</button>
     <label class="action-btn folder-btn" id="folderLabel">
-      📂 Select ./assets Folder
+      📂 Load Custom Folder
       <input type="file" id="folderPicker" webkitdirectory directory multiple hidden>
     </label>
   </div>
 
-  <div class="soundboard-grid" id="board"></div>
+  <div class="soundboard-grid" id="board">
+    <div class="status-msg">🌱 Planting blossoms...</div>
+  </div>
 
   <script>
+    // 👇 REPLACE THESE WITH YOUR GITHUB DETAILS
+    const GITHUB_USER = "your-github-username";
+    const GITHUB_REPO = "your-repo-name";
+    const ASSETS_FOLDER = "assets";
+
     const flowerIcons = ["🌸", "🌺", "🌻", "🌼", "🌷", "🪷", "🌹", "🪻"];
     const board = document.getElementById("board");
-    const folderLabel = document.getElementById("folderLabel");
     const folderPicker = document.getElementById("folderPicker");
     const audioExtensions = /\.(mp3|wav|ogg|m4a|flac|aac|webm)$/i;
     let activeAudios = [];
 
-    // Strip 'snd_' from the start, remove extension, and clean up underscores/hyphens
     function formatLabel(filename) {
       return decodeURIComponent(filename)
         .replace(/^snd_/i, "")
@@ -217,51 +221,49 @@
       board.appendChild(btn);
     }
 
-    // Method 1: Automatically scan ./assets/ via HTTP directory listing
-    async function scanAssetsDirectory() {
-      if (window.location.protocol === "file:") {
-        showFallbackPrompt();
-        return;
-      }
+    // Automatically fetch the file list from your GitHub repository
+    async function loadFromGitHubRepo() {
+      const apiUrl = `https://github.com{GITHUB_USER}/${GITHUB_REPO}/contents/${ASSETS_FOLDER}`;
 
       try {
-        const response = await fetch("./assets/");
-        if (!response.ok) throw new Error("Directory listing unavailable");
+        const response = await fetch(apiUrl);
+        if (!response.ok) throw new Error(`GitHub API error: ${response.status}`);
 
-        const html = await response.text();
-        const doc = new DOMParser().parseFromString(html, "text/html");
+        const items = await response.json();
+        const audioFiles = items
+          .filter(item => item.type === "file" && audioExtensions.test(item.name))
+          .sort((a, b) => a.name.localeCompare(b.name));
 
-        const files = Array.from(doc.querySelectorAll("a"))
-          .map(a => a.getAttribute("href"))
-          .filter(href => href && audioExtensions.test(href))
-          .map(href => href.split("/").pop());
-
-        if (files.length === 0) {
-          board.innerHTML = `<div class="status-msg">No audio files found inside <b>./assets/</b>.</div>`;
+        if (audioFiles.length === 0) {
+          board.innerHTML = `<div class="status-msg">No audio files found inside <b>/${ASSETS_FOLDER}</b> in your repo.</div>`;
           return;
         }
 
         board.innerHTML = "";
         activeAudios = [];
-        files.forEach((filename, index) => {
-          createFlowerButton(filename, `./assets/${filename}`, index);
+
+        audioFiles.forEach((file, index) => {
+          // Encode filename safely in case it has spaces or special characters
+          const encodedName = encodeURIComponent(file.name);
+          // Load from Vercel's local ./assets/ if hosted online, or GitHub's raw URL if opened locally
+          const audioSrc = window.location.protocol === "file:"
+            ? file.download_url
+            : `./${ASSETS_FOLDER}/${encodedName}`;
+
+          createFlowerButton(file.name, audioSrc, index);
         });
       } catch (err) {
-        showFallbackPrompt();
+        console.error(err);
+        board.innerHTML = `
+          <div class="status-msg">
+            🥀 <b>Couldn't auto-load from GitHub.</b><br>
+            Make sure your repository is <b>Public</b> and <code>GITHUB_USER</code> / <code>GITHUB_REPO</code> are spelled correctly.<br>
+            You can still click <b>"📂 Load Custom Folder"</b> above to load local files!
+          </div>`;
       }
     }
 
-    // Method 2: Fallback if opened directly without a local server
-    function showFallbackPrompt() {
-      folderLabel.style.display = "inline-block";
-      board.innerHTML = `
-        <div class="status-msg">
-          🌸 <b>Ready to bloom!</b><br>
-          Your browser blocked automatic folder scanning because this file was opened directly.<br>
-          Click <b>"📂 Select ./assets Folder"</b> above, or run a local server (like <code>python -m http.server</code>) to scan <code>./assets</code> automatically.
-        </div>`;
-    }
-
+    // Fallback: Load custom local folder manually
     folderPicker.addEventListener("change", (event) => {
       const files = Array.from(event.target.files)
         .filter(file => audioExtensions.test(file.name))
@@ -280,9 +282,7 @@
       });
     });
 
-    // Scan immediately on page load
-    scanAssetsDirectory();
+    loadFromGitHubRepo();
   </script>
-
 </body>
 </html>
