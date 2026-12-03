@@ -1,5 +1,0 @@
-{
-  "scripts": {
-    "build": "node -e \"const fs = require('fs'); const files = fs.readdirSync('./assets').filter(f => /\\.(mp3|wav|ogg|m4a|flac|aac|webm)$/i.test(f)); fs.writeFileSync('./sounds.json', JSON.stringify(files));\""
-  }
-}
